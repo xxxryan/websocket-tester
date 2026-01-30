@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Tester</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body>
+    <div class="app">
+        <!-- Top Navigation Bar -->
+        <header class="top-bar">
+            <div class="brand">
+                <i class="fas fa-plug"></i>
+                <span>WebSocket Tester</span>
+            </div>
+            <div class="connection-bar">
+                <div class="protocol-badge">WS</div>
+                <input type="text" id="ws-url" class="url-input" 
+                    placeholder="Enter WebSocket URL, e.g. ws://localhost:8080"
+                    value="ws://localhost:8080">
+                <button id="btn-connect" class="btn btn-connect">
+                    <i class="fas fa-bolt"></i> Connect
+                </button>
+                <button id="btn-disconnect" class="btn btn-disconnect" disabled>
+                    <i class="fas fa-times"></i> Disconnect
+                </button>
+            </div>
+            <div class="status-area">
+                <span id="status" class="status-badge status-disconnected">
+                    <i class="fas fa-circle"></i> Disconnected
+                </span>
+                <span id="connection-time" class="meta-info">--</span>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Left: Request Panel -->
+            <aside class="request-panel">
+                <div class="panel-header">
+                    <h3><i class="fas fa-paper-plane"></i> Send Message</h3>
+                </div>
+                <div class="panel-body">
+                    <textarea id="message-input" class="code-editor" 
+                        placeholder="Enter message to send...&#10;&#10;JSON will be auto-formatted for display"></textarea>
+                </div>
+                <div class="panel-footer">
+                    <div class="quick-templates">
+                        <span class="label">Quick:</span>
+                        <button class="template-btn" data-msg='{"type":"ping","ts":0}'>Ping</button>
+                        <button class="template-btn" data-msg='{"action":"subscribe","channel":"ticker"}'>Subscribe</button>
+                        <button class="template-btn" data-msg="Hello WebSocket!">Text</button>
+                    </div>
+                    <div class="send-actions">
+                        <button id="btn-send" class="btn btn-send" disabled>
+                            <i class="fas fa-paper-plane"></i> Send
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Right: Response Panel -->
+            <section class="response-panel">
+                <div class="panel-header">
+                    <div class="header-left">
+                        <h3><i class="fas fa-exchange-alt"></i> Messages</h3>
+                        <span id="message-count" class="message-count">0</span>
+                    </div>
+                    <div class="header-right">
+                        <label class="toggle-option">
+                            <input type="checkbox" id="auto-scroll" checked>
+                            <span>Auto Scroll</span>
+                        </label>
+                        <label class="toggle-option">
+                            <input type="checkbox" id="show-timestamps" checked>
+                            <span>Timestamps</span>
+                        </label>
+                        <label class="toggle-option">
+                            <input type="checkbox" id="auto-reconnect" checked>
+                            <span>Auto Reconnect</span>
+                        </label>
+                        <div class="header-divider"></div>
+                        <button id="btn-clear-messages" class="btn-icon" title="Clear messages">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                        <button id="btn-settings" class="btn-icon" title="Settings">
+                            <i class="fas fa-cog"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="messages-container" class="messages-container">
+                    <div class="empty-state">
+                        <i class="fas fa-inbox"></i>
+                        <h4>No Messages</h4>
+                        <p>Connect to a WebSocket server to start sending and receiving messages</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Bottom Settings Bar (hidden by default) -->
+        <footer id="settings-panel" class="settings-bar hidden">
+            <div class="setting-group">
+                <label>Reconnect Delay</label>
+                <input type="number" id="reconnect-delay" value="3000" min="1000" max="10000">
+                <span class="unit">ms</span>
+            </div>
+            <div class="setting-group">
+                <label>Max Messages</label>
+                <input type="number" id="max-messages" value="100" min="10" max="1000">
+            </div>
+            <div class="setting-group">
+                <label>Heartbeat Interval</label>
+                <input type="number" id="ping-interval" value="30" min="0" max="300">
+                <span class="unit">sec (0=disabled)</span>
+            </div>
+            <div class="setting-group">
+                <span class="label">Examples:</span>
+                <span class="example" data-url="ws://localhost:8080">Local</span>
+                <span class="example" data-url="wss://echo.websocket.org">Echo Server</span>
+                <span class="example" data-url="wss://stream.binance.com:9443/ws/btcusdt@ticker">Binance</span>
+            </div>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
