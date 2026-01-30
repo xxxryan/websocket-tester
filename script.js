@@ -7,6 +7,7 @@ class WebSocketTester {
         this.reconnectAttempts = 0;
         this.maxReconnectAttempts = 5;
         this.pingInterval = null;
+        this.messageData = new Map(); // Store raw message data for format switching
 
         this.initElements();
         this.bindEvents();
@@ -33,8 +34,13 @@ class WebSocketTester {
             maxMessages: document.getElementById('max-messages'),
             pingInterval: document.getElementById('ping-interval'),
             autoScroll: document.getElementById('auto-scroll'),
-            showTimestamps: document.getElementById('show-timestamps')
+            showTimestamps: document.getElementById('show-timestamps'),
+            fmtJson: document.getElementById('fmt-json'),
+            fmtRaw: document.getElementById('fmt-raw')
         };
+
+        // Default format setting
+        this.defaultFormat = 'json';
     }
 
     bindEvents() {
@@ -82,6 +88,10 @@ class WebSocketTester {
         this.elements.autoScroll.addEventListener('change', () => this.saveSettings());
         this.elements.showTimestamps.addEventListener('change', () => this.saveSettings());
         this.elements.autoReconnect.addEventListener('change', () => this.saveSettings());
+
+        // Global format toggle events
+        this.elements.fmtJson.addEventListener('click', () => this.setDefaultFormat('json'));
+        this.elements.fmtRaw.addEventListener('click', () => this.setDefaultFormat('raw'));
     }
 
     loadSettings() {
@@ -92,7 +102,12 @@ class WebSocketTester {
         this.elements.pingInterval.value = settings.pingInterval || 30;
         this.elements.autoScroll.checked = settings.autoScroll !== false;
         this.elements.showTimestamps.checked = settings.showTimestamps !== false;
-        this.elements.autoReconnect.checked = settings.autoReconnect !== false;
+        // Default to false for auto reconnect
+        this.elements.autoReconnect.checked = settings.autoReconnect === true;
+
+        // Load default format
+        this.defaultFormat = settings.defaultFormat || 'json';
+        this.updateFormatButtons();
 
         const savedUrl = localStorage.getItem('websocket-url');
         if (savedUrl) {
@@ -107,11 +122,34 @@ class WebSocketTester {
             pingInterval: parseInt(this.elements.pingInterval.value),
             autoScroll: this.elements.autoScroll.checked,
             showTimestamps: this.elements.showTimestamps.checked,
-            autoReconnect: this.elements.autoReconnect.checked
+            autoReconnect: this.elements.autoReconnect.checked,
+            defaultFormat: this.defaultFormat
         };
 
         localStorage.setItem('websocket-tester-settings', JSON.stringify(settings));
         localStorage.setItem('websocket-url', this.elements.wsUrl.value);
+    }
+
+    setDefaultFormat(format) {
+        this.defaultFormat = format;
+        this.updateFormatButtons();
+        this.saveSettings();
+        
+        // Apply to all existing messages
+        this.applyFormatToAllMessages(format);
+    }
+
+    updateFormatButtons() {
+        if (this.elements.fmtJson && this.elements.fmtRaw) {
+            this.elements.fmtJson.classList.toggle('active', this.defaultFormat === 'json');
+            this.elements.fmtRaw.classList.toggle('active', this.defaultFormat === 'raw');
+        }
+    }
+
+    applyFormatToAllMessages(format) {
+        this.messageData.forEach((data, messageId) => {
+            this.setFormat(messageId, format);
+        });
     }
 
     connect() {
@@ -168,37 +206,29 @@ class WebSocketTester {
         this.elements.messageCount.textContent = this.messageCount;
 
         const timestamp = new Date().toLocaleTimeString();
-        let message = event.data;
+        const rawMessage = event.data;
+        let formattedMessage = rawMessage;
         let isJson = false;
 
         try {
             // Try to parse JSON
-            const parsed = JSON.parse(event.data);
-            message = JSON.stringify(parsed, null, 2);
+            const parsed = JSON.parse(rawMessage);
+            formattedMessage = JSON.stringify(parsed, null, 2);
             isJson = true;
         } catch (e) {
             // Not JSON, keep as is
         }
 
-        const showTimestamps = this.elements.showTimestamps.checked;
-        const timestampHtml = showTimestamps ?
-            `<span class="timestamp">${timestamp}</span>` : '';
-
         const messageId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-        const messageHtml = `
-            <div class="message-item message-received">
-                <div class="message-header">
-                    <span class="message-type">Received</span>
-                    ${timestampHtml}
-                    <button class="btn-copy" onclick="window.wsTester.copyMessage('${messageId}')" title="Copy">
-                        <i class="fas fa-copy"></i> Copy
-                    </button>
-                </div>
-                <pre class="message-content${isJson ? ' json' : ''}" id="${messageId}">${this.escapeHtml(message)}</pre>
-            </div>
-        `;
 
-        this.elements.messagesContainer.innerHTML += messageHtml;
+        // Store raw data for format switching
+        this.messageData.set(messageId, {
+            raw: rawMessage,
+            formatted: formattedMessage,
+            isJson: isJson
+        });
+
+        this.addMessageToContainer(messageId, 'received', timestamp, formattedMessage, isJson);
         this.scrollToBottom();
         this.trimMessages();
     }
@@ -263,41 +293,124 @@ class WebSocketTester {
             this.ws.send(message);
 
             const timestamp = new Date().toLocaleTimeString();
-            const showTimestamps = this.elements.showTimestamps.checked;
-            const timestampHtml = showTimestamps ?
-                `<span class="timestamp">${timestamp}</span>` : '';
-
-            // Try to format JSON
-            let displayMessage = message;
+            const rawMessage = message;
+            let formattedMessage = message;
             let isJson = false;
+
             try {
                 const parsed = JSON.parse(message);
-                displayMessage = JSON.stringify(parsed, null, 2);
+                formattedMessage = JSON.stringify(parsed, null, 2);
                 isJson = true;
             } catch (e) {
                 // Not JSON, keep as is
             }
 
             const messageId = `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-            const messageHtml = `
-                <div class="message-item message-sent">
-                    <div class="message-header">
-                        <span class="message-type">Sent</span>
-                        ${timestampHtml}
-                        <button class="btn-copy" onclick="window.wsTester.copyMessage('${messageId}')" title="Copy">
-                            <i class="fas fa-copy"></i> Copy
-                        </button>
-                    </div>
-                    <pre class="message-content${isJson ? ' json' : ''}" id="${messageId}">${this.escapeHtml(displayMessage)}</pre>
-                </div>
-            `;
 
-            this.elements.messagesContainer.innerHTML += messageHtml;
+            // Store raw data for format switching
+            this.messageData.set(messageId, {
+                raw: rawMessage,
+                formatted: formattedMessage,
+                isJson: isJson
+            });
+
+            this.addMessageToContainer(messageId, 'sent', timestamp, formattedMessage, isJson);
             this.elements.messageInput.value = '';
             this.scrollToBottom();
 
         } catch (error) {
             this.addSystemMessage(`Send failed: ${error.message}`);
+        }
+    }
+
+    addMessageToContainer(messageId, type, timestamp, content, isJson) {
+        const showTimestamps = this.elements.showTimestamps.checked;
+        const timestampHtml = showTimestamps ? `<span class="timestamp">${timestamp}</span>` : '';
+        const typeLabel = type === 'sent' ? 'Sent' : 'Received';
+        const typeClass = type === 'sent' ? 'message-sent' : 'message-received';
+        
+        // Get stored data for format selection
+        const data = this.messageData.get(messageId);
+        const useFormat = this.defaultFormat;
+        const displayContent = (useFormat === 'raw' && data) ? data.raw : content;
+        const isJsonDisplay = isJson && useFormat === 'json';
+        
+        // Preview text for collapsed state
+        const previewText = displayContent.length > 80 ? displayContent.substring(0, 80).replace(/\n/g, ' ') + '...' : displayContent.replace(/\n/g, ' ');
+
+        // Determine which format button is active
+        const jsonActive = useFormat === 'json' ? 'active' : '';
+        const rawActive = useFormat === 'raw' ? 'active' : '';
+
+        const messageHtml = `
+            <div class="message-item ${typeClass}" id="item-${messageId}">
+                <div class="message-header" onclick="window.wsTester.toggleMessage('${messageId}')">
+                    <button class="btn-collapse" title="Toggle">
+                        <i class="fas fa-chevron-down"></i>
+                    </button>
+                    <span class="message-type">${typeLabel}</span>
+                    ${timestampHtml}
+                    <span class="message-preview">${this.escapeHtml(previewText)}</span>
+                    <div class="message-actions">
+                        ${isJson ? `
+                        <div class="format-toggle" onclick="event.stopPropagation()">
+                            <button class="format-btn ${jsonActive}" onclick="window.wsTester.setFormat('${messageId}', 'json')" title="JSON">JSON</button>
+                            <button class="format-btn ${rawActive}" onclick="window.wsTester.setFormat('${messageId}', 'raw')" title="Raw">Raw</button>
+                        </div>
+                        ` : ''}
+                        <button class="btn-copy" onclick="event.stopPropagation(); window.wsTester.copyMessage('${messageId}')" title="Copy">
+                            <i class="fas fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="message-body">
+                    <pre class="message-content${isJsonDisplay ? ' json' : ''}" id="${messageId}" data-format="${useFormat}">${this.escapeHtml(displayContent)}</pre>
+                </div>
+            </div>
+        `;
+
+        this.elements.messagesContainer.innerHTML += messageHtml;
+    }
+
+    toggleMessage(messageId) {
+        const item = document.getElementById(`item-${messageId}`);
+        if (item) {
+            item.classList.toggle('collapsed');
+        }
+    }
+
+    setFormat(messageId, format) {
+        const data = this.messageData.get(messageId);
+        if (!data) return;
+
+        const contentEl = document.getElementById(messageId);
+        const item = document.getElementById(`item-${messageId}`);
+        if (!contentEl || !item) return;
+
+        // Update content
+        if (format === 'raw') {
+            contentEl.textContent = data.raw;
+            contentEl.classList.remove('json');
+        } else {
+            contentEl.textContent = data.formatted;
+            if (data.isJson) {
+                contentEl.classList.add('json');
+            }
+        }
+        contentEl.dataset.format = format;
+
+        // Update button states
+        const buttons = item.querySelectorAll('.format-btn');
+        buttons.forEach(btn => {
+            btn.classList.toggle('active', btn.textContent.toLowerCase() === format);
+        });
+
+        // Update preview
+        const content = format === 'raw' ? data.raw : data.formatted;
+        const previewText = content.length > 80 ? content.substring(0, 80).replace(/\n/g, ' ') + '...' : content.replace(/\n/g, ' ');
+        const previewEl = item.querySelector('.message-preview');
+        if (previewEl) {
+            previewEl.textContent = previewText;
         }
     }
 
@@ -391,6 +504,7 @@ class WebSocketTester {
         `;
         this.messageCount = 0;
         this.elements.messageCount.textContent = '0';
+        this.messageData.clear();
     }
 
     scrollToBottom() {
@@ -406,6 +520,11 @@ class WebSocketTester {
         if (messages.length > maxMessages) {
             const toRemove = messages.length - maxMessages;
             for (let i = 0; i < toRemove; i++) {
+                // Clean up stored data
+                const contentEl = messages[i].querySelector('.message-content');
+                if (contentEl && contentEl.id) {
+                    this.messageData.delete(contentEl.id);
+                }
                 messages[i].remove();
             }
         }
@@ -424,7 +543,8 @@ class WebSocketTester {
         const text = element.textContent;
         navigator.clipboard.writeText(text).then(() => {
             // Show copy success feedback
-            const btn = element.parentElement.querySelector('.btn-copy');
+            const item = document.getElementById(`item-${messageId}`);
+            const btn = item?.querySelector('.btn-copy');
             if (btn) {
                 const icon = btn.querySelector('i');
                 icon.className = 'fas fa-check';
